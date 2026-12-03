@@ -12,7 +12,7 @@
 | 4. Benutzer und Verzeichnisse | unverändert |
 | 5. Release vorbereiten | gleicher Inhalt → kein neues Release |
 | 6. Firewall | Regeln werden ohne Lücke neu geladen |
-| 7. Mobilfunk: LTE-Profil anlegen, falls keins existiert und ein Modem erkannt wird | vorhandenes Profil bleibt unverändert |
+| 7. LAN und Mobilfunk: per DHCP konfiguriertes LAN aus `/etc/network/interfaces` an NetworkManager übergeben; LTE-Profil anlegen, falls keins existiert und ein Modem erkannt wird | bereits übergebenes LAN und vorhandenes LTE-Profil bleiben unverändert |
 | 8. WLAN-Hotspot anlegen und starten, Gerätename im Hotspot | vorhandenes Profil bleibt; nur fehlende feste Adresse wird ergänzt |
 | 9. Administratorpasswort | vorhandenes bleibt |
 | 10. TLS-Zertifikat | bleibt, solange es zu Name und Hotspot-Adresse passt und mehr als 30 Tage gilt; ein selbstsigniertes wird sonst erneuert |
@@ -59,7 +59,7 @@ sudo SCREENABLE_ADMIN_PASSWORD='…' SCREENABLE_HOTSPOT_PSK='…' SCREENABLE_SIM
 # neuestes Release
 curl -fsSL https://raw.githubusercontent.com/screenable/SignagePlayer/main/install.sh | sudo bash
 # bestimmte Version, zusätzliche Optionen
-curl -fsSL https://raw.githubusercontent.com/screenable/SignagePlayer/main/install.sh | sudo SCREENABLE_VERSION=v0.7.3 SCREENABLE_REBOOT_TIME=05:30 bash
+curl -fsSL https://raw.githubusercontent.com/screenable/SignagePlayer/main/install.sh | sudo SCREENABLE_VERSION=v0.7.4 SCREENABLE_REBOOT_TIME=05:30 bash
 ```
 
 Auf einem minimalen Debian ohne `curl` vorher `sudo apt install -y curl` ausführen. Die Prüfsumme schützt vor beschädigten oder abgebrochenen Downloads; die Echtheit hängt am Zugang zum GitHub-Repository.
@@ -89,7 +89,7 @@ Ein Tag muss niemand von Hand setzen. Schlägt ein Release-Lauf fehl, lässt er 
 
 ## Netzwerkzugang
 
-Das Gerät geht über LTE ins Internet und spannt einen eigenen WLAN-Hotspot auf. Steckt ein LAN-Kabel mit Internet, hat LAN Vorrang: Das LTE-Profil hat die Routen-Metrik 3000 und verliert damit gegen jede andere Standardroute, auch gegen ein von ifupdown/dhcpcd verwaltetes LAN (Metrik 1000 + Schnittstellennummer). LTE bleibt verbunden und übernimmt, sobald die LAN-Route wegfällt. Das Dashboard zeigt unter „Internet über“, welche Verbindung gerade genutzt wird. Ältere Profile mit Metrik 600 stellt das Installationsskript beim nächsten Update um. Verwaltet wird es **nur aus dem Hotspot**: Dashboard, SSH und mDNS sind ausschließlich dort erreichbar. Über LTE (IPv4 und die öffentliche IPv6-Adresse) nimmt das Gerät keine Verbindungen an; eine Fernwartung über LTE ist nicht vorgesehen.
+Das Gerät geht über LTE ins Internet und spannt einen eigenen WLAN-Hotspot auf. Steckt ein LAN-Kabel mit Internet, hat LAN Vorrang: Das LTE-Profil hat die Routen-Metrik 3000, das LAN-Profil 100. LTE bleibt verbunden und übernimmt, sobald die LAN-Route wegfällt. Beide Verbindungen verwaltet NetworkManager; er führt ihre DNS-Server in `/etc/resolv.conf` zusammen (LAN zuerst). Hat der Debian-Installer das LAN in `/etc/network/interfaces` per DHCP eingetragen, kommentiert das Installationsskript diese Einträge aus (Sicherung `/etc/network/interfaces.screenable.bak`) und legt das Profil `LAN-<Schnittstelle>` an. Sonst verwalten ifupdown/dhcpcd die Schnittstelle, überschreiben `/etc/resolv.conf` und lassen sie nach dem Ziehen des Kabels leer. Feste Adressen in `/etc/network/interfaces` bleiben unverändert, ebenso eine Schnittstelle, über die gerade die SSH-Sitzung des Installationsskripts läuft. Das Dashboard zeigt unter „Internet über“, welche Verbindung gerade genutzt wird. Ältere Profile mit Metrik 600 stellt das Installationsskript beim nächsten Update um; die neue Metrik greift sofort, wenn LAN gerade Internet liefert, sonst beim nächsten LTE-Verbindungsaufbau. Verwaltet wird es **nur aus dem Hotspot**: Dashboard, SSH und mDNS sind ausschließlich dort erreichbar. Über LTE (IPv4 und die öffentliche IPv6-Adresse) nimmt das Gerät keine Verbindungen an; eine Fernwartung über LTE ist nicht vorgesehen.
 
 Im Hotspot ist das Dashboard erreichbar unter:
 
