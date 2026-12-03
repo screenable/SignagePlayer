@@ -355,15 +355,19 @@ ifupdown_file=/etc/network/interfaces
 lan_migrate=()
 if [ -f "${ifupdown_file}" ]; then
   static_ifaces=$(awk '$1 == "iface" && $4 != "dhcp" && $4 != "auto" { print $2 }' "${ifupdown_file}")
-  for iface in $(awk '$1 == "iface" && $2 != "lo" && ($4 == "dhcp" || $4 == "auto") { print $2 }' "${ifupdown_file}" | sort -u); do
-    printf '%s\n' "${static_ifaces}" | grep -Fx -- "${iface}" >/dev/null && { note "${iface}: feste Adresse in ${ifupdown_file}, bleibt bei ifupdown."; continue; }
-    [ -e "/sys/class/net/${iface}" ] && [ ! -e "/sys/class/net/${iface}/wireless" ] || continue
+  while read -r iface; do
+    if printf '%s\n' "${static_ifaces}" | grep -Fx -- "${iface}" >/dev/null; then
+      note "${iface}: feste Adresse in ${ifupdown_file}, bleibt bei ifupdown."
+      continue
+    fi
+    # Nur vorhandene Kabelschnittstellen; WLAN bleibt unberührt.
+    if [ ! -e "/sys/class/net/${iface}" ] || [ -e "/sys/class/net/${iface}/wireless" ]; then continue; fi
     if [ -n "${SSH_CONNECTION:-}" ] && [ "$(ip route get "${SSH_CONNECTION%% *}" 2>/dev/null | grep -o 'dev [^ ]*' | cut -d' ' -f2 || true)" = "${iface}" ]; then
       note "${iface}: Diese SSH-Sitzung läuft darüber; Übergabe an NetworkManager beim nächsten Lauf über eine andere Verbindung."
       continue
     fi
     lan_migrate+=("${iface}")
-  done
+  done < <(awk '$1 == "iface" && $2 != "lo" && ($4 == "dhcp" || $4 == "auto") { print $2 }' "${ifupdown_file}" | sort -u)
 fi
 for iface in "${lan_migrate[@]}"; do
   [ -e "${ifupdown_file}.screenable.bak" ] || cp -a "${ifupdown_file}" "${ifupdown_file}.screenable.bak"
