@@ -20,7 +20,7 @@ Aufruf: sudo ./install.sh
                                         (so spielt das Dashboard Over-the-Air-Updates ein)
 
 Download von GitHub (beim Aufruf per curl oder mit --download):
-  SCREENABLE_VERSION=v0.7.3                     bestimmtes Release statt des neuesten
+  SCREENABLE_VERSION=v0.7.4                     bestimmtes Release statt des neuesten
   SCREENABLE_GITHUB_TOKEN=…                     Lese-Token, solange das Repository privat ist; wird für
                                                 Updates aus dem Dashboard in /etc/screenable-player/github-token
                                                 gespeichert (nur für root lesbar)
@@ -368,11 +368,15 @@ elif [ -n "${existing_lte}" ]; then
   current_metric=$(nmcli -g ipv4.route-metric connection show "${existing_lte}" 2>/dev/null || true)
   if [ "${current_metric}" = 600 ] || [ "${current_metric}" = -1 ] || [ -z "${current_metric}" ]; then
     nmcli connection modify "${existing_lte}" ipv4.route-metric "${lte_metric}" ipv6.route-metric "${lte_metric}"
-    # Ohne Verbindungsabbruch auf die laufende Verbindung anwenden.
-    lte_device=$(nmcli -g GENERAL.DEVICES connection show "${existing_lte}" 2>/dev/null || true)
-    if [ -n "${lte_device}" ]; then
-      nmcli device reapply "${lte_device}" >/dev/null 2>&1 \
-        || note 'Neue LTE-Metrik gilt ab dem nächsten Verbindungsaufbau.'
+    # Kein `nmcli device reapply`: Beim Modem verwirft das die Routen aus dem
+    # ModemManager-Bearer, LTE bliebe "verbunden", aber ohne Standardroute.
+    # Neu aufbauen nur, wenn eine andere Standardroute das Gerät solange online hält.
+    lte_iface=$(nmcli -g GENERAL.IP-IFACE connection show "${existing_lte}" 2>/dev/null || true)
+    if [ -n "${lte_iface}" ] && ip -4 route show default | grep -v " dev ${lte_iface} " | grep -q '^default'; then
+      nmcli connection up "${existing_lte}" >/dev/null 2>&1 \
+        || note 'LTE-Neuaufbau fehlgeschlagen; der LTE-Watchdog verbindet erneut.'
+    else
+      note 'Neue LTE-Metrik gilt ab dem nächsten Verbindungsaufbau (spätestens nach dem nächsten Neustart).'
     fi
     ok "LTE nachrangig (Metrik ${lte_metric}): LAN und WLAN haben Vorrang"
   fi
