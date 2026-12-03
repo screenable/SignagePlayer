@@ -20,7 +20,7 @@ Aufruf: sudo ./install.sh
                                         (so spielt das Dashboard Over-the-Air-Updates ein)
 
 Download von GitHub (beim Aufruf per curl oder mit --download):
-  SCREENABLE_VERSION=v0.7.1                     bestimmtes Release statt des neuesten
+  SCREENABLE_VERSION=v0.7.2                     bestimmtes Release statt des neuesten
   SCREENABLE_GITHUB_TOKEN=…                     Lese-Token, solange das Repository privat ist; wird für
                                                 Updates aus dem Dashboard in /etc/screenable-player/github-token
                                                 gespeichert (nur für root lesbar)
@@ -222,7 +222,7 @@ step 'Systempakete'
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
   xorg xinit openbox chromium nodejs avahi-daemon x11-xserver-utils xdotool feh dbus-user-session openssl \
-  nftables network-manager modemmanager iputils-ping \
+  nftables network-manager modemmanager iputils-ping curl \
   pipewire pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils alsa-utils
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends unclutter-xfixes \
   || note 'unclutter-xfixes nicht verfügbar; Mauszeiger bleibt sichtbar.'

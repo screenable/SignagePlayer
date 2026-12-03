@@ -109,7 +109,8 @@ const lanLabel = computed(() => {
   if (value.state === 'connecting') return 'Kabel steckt, bezieht Adresse';
   if (value.state === 'no-address' && !value.internet) return 'Kabel steckt, keine Adresse';
   const parts = [value.internet ? 'Internet verfügbar' : 'Kein Internet', value.address];
-  if (value.internet) parts.push(value.primary ? 'wird genutzt' : 'Reserve');
+  // Unabhängig vom Internettest: läuft der Standardweg über LAN oder (z. B.) LTE?
+  parts.push(value.primary ? 'Standardweg' : 'Reserve');
   return parts.filter(Boolean).join(' · ');
 });
 
