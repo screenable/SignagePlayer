@@ -51,6 +51,7 @@ Auf `http://127.0.0.1:8080` ist das Dashboard lokal erreichbar. Das Image wird v
 - Auflösung je HDMI-Ausgang: automatisch, 720p, 1080p oder 4K (`xrandr --mode`), mit Rückfall auf den bevorzugten Modus.
 - Over-the-Air-Updates aus dem Dashboard: nach neuen GitHub-Releases suchen und sie einspielen, mit Prüfsumme, Health-Check und automatischem Rollback; die Installation übernimmt ein eigener root-Dienst, die API bleibt ohne Rechte.
 - LTE-Empfang im Dashboard: Modemzustand, Netzbetreiber, Funktechnik und Signal in fünf Balken.
+- LAN im Dashboard: ob ein Kabel steckt, ob darüber Internet erreichbar ist (Ping über die Schnittstelle) und ob LAN gerade statt LTE genutzt wird.
 - Startbildschirm mit Screenable-Logo: Chromium startet erst, wenn der Inhalteserver erreichbar ist.
 - Lautstärkeregler für den HDMI-Ton im Dashboard, wirkt ohne Browserneustart.
 - URL-Eingabe mit Suche in den Screenable-Anwendungen (Liste von `screenable.app/lister2`).
