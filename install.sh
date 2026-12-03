@@ -20,7 +20,7 @@ Aufruf: sudo ./install.sh
                                         (so spielt das Dashboard Over-the-Air-Updates ein)
 
 Download von GitHub (beim Aufruf per curl oder mit --download):
-  SCREENABLE_VERSION=v0.7.2                     bestimmtes Release statt des neuesten
+  SCREENABLE_VERSION=v0.7.3                     bestimmtes Release statt des neuesten
   SCREENABLE_GITHUB_TOKEN=…                     Lese-Token, solange das Repository privat ist; wird für
                                                 Updates aus dem Dashboard in /etc/screenable-player/github-token
                                                 gespeichert (nur für root lesbar)
@@ -346,6 +346,10 @@ fi
 
 # ---------------------------------------------------------------------------
 step 'Mobilfunk (LTE)'
+# LTE ist Reserve: Jede andere Verbindung mit Standardroute hat Vorrang, auch ein
+# nicht von NetworkManager verwaltetes LAN (dhcpcd: 1000 + Schnittstellennummer,
+# WLAN 2000 + Nummer; NetworkManager: Ethernet 100, WLAN 600).
+lte_metric=3000
 existing_lte=$(nmcli -t -f NAME,TYPE connection show | first_match gsm)
 has_modem() { mmcli -L 2>/dev/null | grep '/Modem/' >/dev/null; }
 if [ "${lte}" != 0 ] && [ -z "${existing_lte}" ] && ! has_modem; then
@@ -356,8 +360,22 @@ fi
 if [ "${lte}" = 0 ]; then
   note 'Übersprungen (SCREENABLE_LTE=0).'
 elif [ -n "${existing_lte}" ]; then
-  # Nur Wiederverbindung nachrüsten; APN, PIN und DNS bleiben unverändert.
+  # Nur Wiederverbindung und Vorrang nachrüsten; APN, PIN und DNS bleiben unverändert.
   nmcli connection modify "${existing_lte}" connection.autoconnect yes connection.autoconnect-retries 0
+  # Ältere Installationen setzten Metrik 600; ein von ifupdown/dhcpcd verwaltetes
+  # LAN (Metrik 1000 + Schnittstellennummer) verlor damit gegen LTE. Eigene Werte
+  # bleiben unverändert.
+  current_metric=$(nmcli -g ipv4.route-metric connection show "${existing_lte}" 2>/dev/null || true)
+  if [ "${current_metric}" = 600 ] || [ "${current_metric}" = -1 ] || [ -z "${current_metric}" ]; then
+    nmcli connection modify "${existing_lte}" ipv4.route-metric "${lte_metric}" ipv6.route-metric "${lte_metric}"
+    # Ohne Verbindungsabbruch auf die laufende Verbindung anwenden.
+    lte_device=$(nmcli -g GENERAL.DEVICES connection show "${existing_lte}" 2>/dev/null || true)
+    if [ -n "${lte_device}" ]; then
+      nmcli device reapply "${lte_device}" >/dev/null 2>&1 \
+        || note 'Neue LTE-Metrik gilt ab dem nächsten Verbindungsaufbau.'
+    fi
+    ok "LTE nachrangig (Metrik ${lte_metric}): LAN und WLAN haben Vorrang"
+  fi
   ok "Profil '${existing_lte}' vorhanden, verbindet automatisch neu"
 else
   # Das Profil wird auch ohne erkanntes Modem angelegt: NetworkManager verbindet,
@@ -389,12 +407,12 @@ pin-flags=0}
 method=auto
 dns=${dns_list}
 dns-priority=600
-route-metric=600
+route-metric=${lte_metric}
 
 [ipv6]
 method=auto
 dns-priority=600
-route-metric=600"
+route-metric=${lte_metric}"
   nmcli connection up "${lte_connection}" >/dev/null 2>&1 \
     || note 'Verbindung wird automatisch aufgebaut, sobald Modem und Netz bereit sind.'
   ok "Profil '${lte_connection}' angelegt (APN ${lte_apn})"

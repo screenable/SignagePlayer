@@ -59,7 +59,7 @@ sudo SCREENABLE_ADMIN_PASSWORD='…' SCREENABLE_HOTSPOT_PSK='…' SCREENABLE_SIM
 # neuestes Release
 curl -fsSL https://raw.githubusercontent.com/screenable/SignagePlayer/main/install.sh | sudo bash
 # bestimmte Version, zusätzliche Optionen
-curl -fsSL https://raw.githubusercontent.com/screenable/SignagePlayer/main/install.sh | sudo SCREENABLE_VERSION=v0.7.2 SCREENABLE_REBOOT_TIME=05:30 bash
+curl -fsSL https://raw.githubusercontent.com/screenable/SignagePlayer/main/install.sh | sudo SCREENABLE_VERSION=v0.7.3 SCREENABLE_REBOOT_TIME=05:30 bash
 ```
 
 Auf einem minimalen Debian ohne `curl` vorher `sudo apt install -y curl` ausführen. Die Prüfsumme schützt vor beschädigten oder abgebrochenen Downloads; die Echtheit hängt am Zugang zum GitHub-Repository.
@@ -89,7 +89,7 @@ Ein Tag muss niemand von Hand setzen. Schlägt ein Release-Lauf fehl, lässt er 
 
 ## Netzwerkzugang
 
-Das Gerät geht über LTE ins Internet und spannt einen eigenen WLAN-Hotspot auf. Verwaltet wird es **nur aus dem Hotspot**: Dashboard, SSH und mDNS sind ausschließlich dort erreichbar. Über LTE (IPv4 und die öffentliche IPv6-Adresse) nimmt das Gerät keine Verbindungen an; eine Fernwartung über LTE ist nicht vorgesehen.
+Das Gerät geht über LTE ins Internet und spannt einen eigenen WLAN-Hotspot auf. Steckt ein LAN-Kabel mit Internet, hat LAN Vorrang: Das LTE-Profil hat die Routen-Metrik 3000 und verliert damit gegen jede andere Standardroute, auch gegen ein von ifupdown/dhcpcd verwaltetes LAN (Metrik 1000 + Schnittstellennummer). LTE bleibt verbunden und übernimmt, sobald die LAN-Route wegfällt. Das Dashboard zeigt unter „Internet über“, welche Verbindung gerade genutzt wird. Ältere Profile mit Metrik 600 stellt das Installationsskript beim nächsten Update um. Verwaltet wird es **nur aus dem Hotspot**: Dashboard, SSH und mDNS sind ausschließlich dort erreichbar. Über LTE (IPv4 und die öffentliche IPv6-Adresse) nimmt das Gerät keine Verbindungen an; eine Fernwartung über LTE ist nicht vorgesehen.
 
 Im Hotspot ist das Dashboard erreichbar unter:
 
@@ -105,7 +105,7 @@ Im Hotspot ist das Dashboard erreichbar unter:
 | `/etc/NetworkManager/dnsmasq-shared.d/screenable.conf` | Hotspot-DNS beantwortet `<hostname>.local` und `<hostname>` mit der Hotspot-Adresse |
 | `/etc/avahi/avahi-daemon.conf` | `allow-interfaces=` auf die Hotspot-Schnittstelle |
 
-Die Firewall nutzt eine eigene nftables-Tabelle (`inet screenable`) und ersetzt keine Regeln von NetworkManager (Hotspot-NAT, DHCP, DNS) oder Docker; `nftables.service` bleibt deaktiviert. Hotspot-Clients kommen weiterhin über LTE ins Internet. Änderungen an einem bestehenden Hotspot-Profil wirken ab der nächsten Aktivierung des Hotspots, spätestens nach einem Neustart; ein laufender Hotspot wird während der Installation nicht unterbrochen.
+Die Firewall nutzt eine eigene nftables-Tabelle (`inet screenable`) und ersetzt keine Regeln von NetworkManager (Hotspot-NAT, DHCP, DNS) oder Docker; `nftables.service` bleibt deaktiviert. Hotspot-Clients kommen über dieselbe Verbindung ins Internet wie das Gerät (LAN, sonst LTE). Änderungen an einem bestehenden Hotspot-Profil wirken ab der nächsten Aktivierung des Hotspots, spätestens nach einem Neustart; ein laufender Hotspot wird während der Installation nicht unterbrochen.
 
 Wird das Installationsskript per SSH über eine andere Schnittstelle ausgeführt, bleibt diese Sitzung bestehen, neue Verbindungen dorthin sind danach gesperrt. Für Ethernet als zusätzlichen Verwaltungszugang `SCREENABLE_ADMIN_INTERFACES="wlp2s0 eno1"` setzen; zum Abschalten `SCREENABLE_FIREWALL=0`. Den Zustand prüfen mit `sudo nft list table inet screenable`.
 
