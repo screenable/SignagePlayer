@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultRouteInterface, hasCable, parseDevices, pickDevice } from '../lan.js';
+import { defaultRouteInterface, isWired, parseDevices, pickInterface, routedInterfaces, type Interface } from '../lan.js';
 
 // `nmcli -t -f DEVICE,TYPE,STATE device` mit LC_ALL=C.
 const devices = `wlp2s0:wifi:connected
@@ -18,19 +18,22 @@ test('nmcli-Geräteliste wird gelesen', () => {
   assert.deepEqual(parseDevices('a\\:b:ethernet:connected\n')[0], { device: 'a:b', type: 'ethernet', state: 'connected' });
 });
 
-test('Kabel wird am NetworkManager-Zustand erkannt', () => {
-  assert.equal(hasCable('unavailable'), false);
-  assert.equal(hasCable('unmanaged'), false);
-  assert.equal(hasCable('disconnected'), true);
-  assert.equal(hasCable('connecting (getting IP configuration)'), true);
-  assert.equal(hasCable('connected'), true);
+const iface = (name: string, extra: Partial<Interface> = {}): Interface => ({ name, physical: true, type: 1, wireless: false, carrier: false, ...extra });
+
+test('Nur kabelgebundenes Ethernet zählt', () => {
+  assert.equal(isWired(iface('enp1s0')), true);
+  assert.equal(isWired(iface('docker0', { physical: false })), false);
+  assert.equal(isWired(iface('veth12ab', { physical: false })), false);
+  assert.equal(isWired(iface('wlp2s0', { wireless: true })), false);
+  assert.equal(isWired(iface('wwan0', { type: 65534 })), false);
+  assert.equal(isWired(iface('wwan1')), false);
+  assert.equal(isWired(iface('lo', { physical: false, type: 772 })), false);
 });
 
-test('Verbundene Ethernet-Schnittstelle wird bevorzugt', () => {
-  assert.equal(pickDevice(parseDevices(devices))?.device, 'enp2s0');
-  assert.equal(pickDevice(parseDevices(`${devices}eno1:ethernet:connected\n`))?.device, 'eno1');
-  assert.equal(pickDevice(parseDevices('enp1s0:ethernet:unavailable\n'))?.device, 'enp1s0');
-  assert.equal(pickDevice(parseDevices('wlp2s0:wifi:connected\n')), null);
+test('Schnittstelle mit Kabel wird bevorzugt, unabhängig von NetworkManager', () => {
+  assert.equal(pickInterface([iface('enp1s0'), iface('enp2s0', { carrier: true }), iface('wlp3s0', { wireless: true, carrier: true })])?.name, 'enp2s0');
+  assert.equal(pickInterface([iface('enp2s0'), iface('enp1s0')])?.name, 'enp1s0');
+  assert.equal(pickInterface([iface('docker0', { physical: false, carrier: true })]), null);
 });
 
 test('Standardroute mit kleinster Metrik', () => {
@@ -42,4 +45,5 @@ enp1s0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
   assert.equal(defaultRouteInterface(table), 'enp1s0');
   assert.equal(defaultRouteInterface(table.replace('\t100\t00000000', '\t700\t00000000')), 'wwan0');
   assert.equal(defaultRouteInterface('Iface\tDestination\n'), null);
+  assert.deepEqual([...routedInterfaces(table)].sort(), ['enp1s0', 'wwan0']);
 });

@@ -106,7 +106,8 @@ const lanLabel = computed(() => {
   if (!value) return '–';
   if (!value.present) return value.error || 'Kein LAN-Anschluss';
   if (!value.cable) return 'Kein Kabel';
-  if (value.state !== 'connected') return value.state === 'connecting' ? 'Kabel steckt, bezieht Adresse' : 'Kabel steckt, nicht verbunden';
+  if (value.state === 'connecting') return 'Kabel steckt, bezieht Adresse';
+  if (value.state === 'no-address' && !value.internet) return 'Kabel steckt, keine Adresse';
   const parts = [value.internet ? 'Internet verfügbar' : 'Kein Internet', value.address];
   if (value.internet) parts.push(value.primary ? 'wird genutzt' : 'Reserve');
   return parts.filter(Boolean).join(' · ');
