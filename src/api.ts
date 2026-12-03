@@ -9,9 +9,15 @@ import { readSecrets, verifyPassword, type Secrets } from './auth.js';
 import { atomicWrite, ConflictError, readConfig, saveConfig, ValidationError } from './config.js';
 import { errorText, log, version } from './log.js';
 import { appList } from './apps.js';
+import { lanStatus } from './lan.js';
 import { lteStatus } from './modem.js';
 import { commandPath, configPath, secretPath, statusPath, updateRequestPath, updateStatusPath } from './paths.js';
 import { isNewer, readJson, readUpdateRequest, REQUEST_MAX_AGE_MS, type UpdateStatus } from './update.js';
+
+async function networkStatus() {
+  const [lte, lan] = await Promise.all([lteStatus(), lanStatus()]);
+  return { lte, lan };
+}
 
 const SESSION_COOKIE = 'screenable_session';
 const SESSION_TTL_MS = 8 * 3600_000;
@@ -289,7 +295,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       json(res, 200, updated); return;
     }
     if (pathname === '/api/v1/status' && req.method === 'GET') {
-      json(res, 200, { version, apiUptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), tls: tlsStatus(), player: playerStatus(), lte: await lteStatus() }); return;
+      json(res, 200, { version, apiUptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), tls: tlsStatus(), player: playerStatus(), ...await networkStatus() }); return;
     }
     // Lautstärke direkt vom Schieberegler, unabhängig vom übrigen Formular.
     if (pathname === '/api/v1/volume' && req.method === 'PUT') {

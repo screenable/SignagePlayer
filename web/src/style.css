@@ -8,6 +8,10 @@
 .signal i{display:block;width:5px;border-radius:1px;background:#dde5e1}
 .signal i:nth-child(1){height:20%}.signal i:nth-child(2){height:40%}.signal i:nth-child(3){height:60%}.signal i:nth-child(4){height:80%}.signal i:nth-child(5){height:100%}
 .signal i.on{background:#14704e}
+.lan{display:flex;align-items:center;gap:9px;justify-content:flex-end}
+.lan-dot{width:9px;height:9px;border-radius:50%;background:#dde5e1;flex:none}
+.lan-dot.ok{background:#14704e}
+.lan-dot.warn{background:#c47a0c}
 .signal.bars-1 i.on,.signal.bars-2 i.on{background:#c47a0c}
 .update-card{margin-top:20px}
 .update-available{color:#8b5d0a}.update-failed{color:#a93a32}.update-up_to_date,.update-installed{color:#14704e}

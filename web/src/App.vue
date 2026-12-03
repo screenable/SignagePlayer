@@ -9,7 +9,8 @@ type AppList = { source: string; apps: App[]; fetchedAt: string | null; error: s
 type Display = { id: string; primary: boolean; geometry: string | null; rotation?: Orientation; modes?: string[] };
 type Player = { state: string; browserPid: number | null; outputId: string | null; orientation?: Orientation | null; displays?: Display[]; network?: string; audioOutput?: string | null; lastError: string | null; updatedAt?: string };
 type Lte = { present: boolean; state: string | null; operator: string | null; technology: string | null; quality: number | null; bars: number; error: string | null };
-type Status = { version: string; tls: { validTo: string; daysLeft: number; expiresSoon: boolean } | null; player: Player; lte?: Lte };
+type Lan = { present: boolean; device: string | null; cable: boolean; state: string | null; address: string | null; internet: boolean | null; primary: boolean; error: string | null };
+type Status = { version: string; tls: { validTo: string; daysLeft: number; expiresSoon: boolean } | null; player: Player; lte?: Lte; lan?: Lan };
 type Release = { version: string; name: string | null; publishedAt: string | null; notes: string | null; url: string | null };
 type Update = { state: string; busy: boolean; currentVersion: string; latest: Release | null; checkedAt: string | null; finishedAt: string | null; error: string | null; log: string[] };
 
@@ -91,6 +92,24 @@ const lteLabel = computed(() => {
   if (!value) return '–';
   if (!value.present) return value.error || 'Kein Modem';
   return [modemStates[value.state || ''] || value.state, value.operator, value.technology].filter(Boolean).join(' · ');
+});
+
+const lan = computed(() => status.value?.lan);
+// Ampel: grün = Internet über LAN, gelb = Kabel steckt, aber (noch) kein Internet, grau = kein Kabel.
+const lanTone = computed(() => {
+  const value = lan.value;
+  if (!value?.cable) return 'off';
+  return value.internet ? 'ok' : 'warn';
+});
+const lanLabel = computed(() => {
+  const value = lan.value;
+  if (!value) return '–';
+  if (!value.present) return value.error || 'Kein LAN-Anschluss';
+  if (!value.cable) return 'Kein Kabel';
+  if (value.state !== 'connected') return value.state === 'connecting' ? 'Kabel steckt, bezieht Adresse' : 'Kabel steckt, nicht verbunden';
+  const parts = [value.internet ? 'Internet verfügbar' : 'Kein Internet', value.address];
+  if (value.internet) parts.push(value.primary ? 'wird genutzt' : 'Reserve');
+  return parts.filter(Boolean).join(' · ');
 });
 
 // Suche über Name, Beschreibung und Adresse; alle Suchbegriffe müssen vorkommen.
@@ -361,6 +380,13 @@ onUnmounted(() => {
                   <i v-for="n in 5" :key="n" :class="{ on: n <= (lte?.bars || 0) }"></i>
                 </span>
                 <span>{{ lteLabel }}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>LAN</dt>
+              <dd class="lan" :title="lan?.device ? `Schnittstelle ${lan.device}` : ''">
+                <span class="lan-dot" :class="lanTone" aria-hidden="true"></span>
+                <span>{{ lanLabel }}</span>
               </dd>
             </div>
             <div><dt>Inhalteserver</dt><dd>{{ networkLabels[status?.player.network || ''] || '–' }}</dd></div>
