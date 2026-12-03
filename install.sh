@@ -345,7 +345,70 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-step 'Mobilfunk (LTE)'
+step 'LAN und Mobilfunk (LTE)'
+# LAN an NetworkManager übergeben. Der Debian-Installer trägt die Kabelschnittstelle
+# in /etc/network/interfaces ein; dann verwalten ifupdown/dhcpcd sie, und dhcpcd
+# und NetworkManager überschreiben abwechselnd /etc/resolv.conf. Nach dem Ziehen
+# des Kabels blieb sie leer: über LTE wurden keine Namen mehr aufgelöst. Nur reine
+# DHCP-/Autokonfiguration wird übernommen, feste Adressen bleiben bei ifupdown.
+ifupdown_file=/etc/network/interfaces
+lan_migrate=()
+if [ -f "${ifupdown_file}" ]; then
+  static_ifaces=$(awk '$1 == "iface" && $4 != "dhcp" && $4 != "auto" { print $2 }' "${ifupdown_file}")
+  for iface in $(awk '$1 == "iface" && $2 != "lo" && ($4 == "dhcp" || $4 == "auto") { print $2 }' "${ifupdown_file}" | sort -u); do
+    printf '%s\n' "${static_ifaces}" | grep -Fx -- "${iface}" >/dev/null && { note "${iface}: feste Adresse in ${ifupdown_file}, bleibt bei ifupdown."; continue; }
+    [ -e "/sys/class/net/${iface}" ] && [ ! -e "/sys/class/net/${iface}/wireless" ] || continue
+    if [ -n "${SSH_CONNECTION:-}" ] && [ "$(ip route get "${SSH_CONNECTION%% *}" 2>/dev/null | grep -o 'dev [^ ]*' | cut -d' ' -f2 || true)" = "${iface}" ]; then
+      note "${iface}: Diese SSH-Sitzung läuft darüber; Übergabe an NetworkManager beim nächsten Lauf über eine andere Verbindung."
+      continue
+    fi
+    lan_migrate+=("${iface}")
+  done
+fi
+for iface in "${lan_migrate[@]}"; do
+  [ -e "${ifupdown_file}.screenable.bak" ] || cp -a "${ifupdown_file}" "${ifupdown_file}.screenable.bak"
+  # Erst abmelden (beendet dhcpcd), solange ifupdown die Einträge noch kennt.
+  ifdown --force "${iface}" >/dev/null 2>&1 || true
+  if command -v dhcpcd >/dev/null; then dhcpcd -x "${iface}" >/dev/null 2>&1 || true; fi
+  # auto/allow-*-Zeilen und iface-Abschnitte (samt eingerückter Optionen) auskommentieren.
+  awk -v i="${iface}" '
+    /^[^ \t#]/ { stanza = 0 }
+    $1 ~ /^(auto|allow-)/ && $2 == i && NF == 2 { print "# screenable: an NetworkManager übergeben: " $0; next }
+    $1 == "iface" && $2 == i { stanza = 1; print "# screenable: an NetworkManager übergeben: " $0; next }
+    stanza && /^[ \t]+[^ \t]/ { print "# screenable: an NetworkManager übergeben: " $0; next }
+    { print }
+  ' "${ifupdown_file}" > "${ifupdown_file}.new"
+  mv "${ifupdown_file}.new" "${ifupdown_file}"
+  lan_connection="LAN-${iface}"
+  if ! nm_has "${lan_connection}"; then
+    # Metrik 100 vor LTE (3000); LAN-DNS zuerst, LTE-DNS dahinter als Reserve.
+    write_keyfile "${lan_connection}" "[connection]
+id=${lan_connection}
+uuid=$(new_uuid)
+type=ethernet
+interface-name=${iface}
+autoconnect=true
+autoconnect-priority=10
+autoconnect-retries=0
+
+[ipv4]
+method=auto
+may-fail=true
+route-metric=100
+dns-priority=100
+
+[ipv6]
+method=auto
+may-fail=true
+route-metric=100
+dns-priority=100"
+  fi
+  nmcli device set "${iface}" managed yes >/dev/null 2>&1 || true
+  nmcli connection up "${lan_connection}" >/dev/null 2>&1 \
+    || note "${iface}: verbindet automatisch, sobald ein Kabel mit DHCP steckt."
+  ok "LAN ${iface} an NetworkManager übergeben (Profil '${lan_connection}', Sicherung ${ifupdown_file}.screenable.bak)"
+done
+
 # LTE ist Reserve: Jede andere Verbindung mit Standardroute hat Vorrang, auch ein
 # nicht von NetworkManager verwaltetes LAN (dhcpcd: 1000 + Schnittstellennummer,
 # WLAN 2000 + Nummer; NetworkManager: Ethernet 100, WLAN 600).
