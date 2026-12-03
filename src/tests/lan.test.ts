@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultRouteInterface, isWired, parseDevices, pickInterface, routedInterfaces, type Interface } from '../lan.js';
+import { defaultRouteInterface, isWired, uplinkKind, parseDevices, pickInterface, routedInterfaces, type Interface } from '../lan.js';
 
 // `nmcli -t -f DEVICE,TYPE,STATE device` mit LC_ALL=C.
 const devices = `wlp2s0:wifi:connected
@@ -46,4 +46,14 @@ enp1s0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
   assert.equal(defaultRouteInterface(table.replace('\t100\t00000000', '\t700\t00000000')), 'wwan0');
   assert.equal(defaultRouteInterface('Iface\tDestination\n'), null);
   assert.deepEqual([...routedInterfaces(table)].sort(), ['enp1s0', 'wwan0']);
+});
+
+test('Art der genutzten Verbindung', () => {
+  const list = [iface('enp1s0', { carrier: true }), iface('wwan0', { type: 65534 }), iface('wlp2s0', { wireless: true }), iface('enx0011', {})];
+  assert.equal(uplinkKind('enp1s0', 'enp1s0', list), 'lan');
+  assert.equal(uplinkKind('wwan0', 'enp1s0', list), 'lte');
+  assert.equal(uplinkKind('ppp0', 'enp1s0', list), 'lte');
+  assert.equal(uplinkKind('wlp2s0', 'enp1s0', list), 'wlan');
+  assert.equal(uplinkKind('enx0011', 'enp1s0', list), 'other');
+  assert.equal(uplinkKind(null, 'enp1s0', list), null);
 });

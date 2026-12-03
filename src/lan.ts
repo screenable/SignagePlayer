@@ -24,10 +24,25 @@ export type Lan = {
   internet: boolean | null;
   // Standardroute läuft über LAN (sonst z. B. über LTE).
   primary: boolean;
+  // Worüber das Gerät gerade ins Internet geht (IPv4-Standardroute).
+  uplink: Uplink;
   error: string | null;
 };
 
-const none = (error: string | null = null): Lan => ({ present: false, device: null, cable: false, state: null, address: null, internet: null, primary: false, error });
+export type Uplink = 'lan' | 'lte' | 'wlan' | 'other' | null;
+
+const none = (uplink: Uplink = null, error: string | null = null): Lan => ({ present: false, device: null, cable: false, state: null, address: null, internet: null, primary: false, uplink, error });
+
+// Art der Schnittstelle, über die die Standardroute läuft. Mobilfunkmodems
+// erscheinen als wwan* bzw. ohne Ethernet-Header (raw-ip, PPP).
+export function uplinkKind(name: string | null, lanDevice: string | null, interfaces: Interface[]): Uplink {
+  if (!name) return null;
+  if (name === lanDevice) return 'lan';
+  const iface = interfaces.find(i => i.name === name);
+  if (iface?.wireless || /^wl/.test(name)) return 'wlan';
+  if (/^(ww|ppp)/.test(name) || (iface && iface.type !== 1)) return 'lte';
+  return 'other';
+}
 
 type Device = { device: string; type: string; state: string };
 export type Interface = { name: string; physical: boolean; type: number; wireless: boolean; carrier: boolean };
@@ -122,16 +137,19 @@ async function internet(device: string): Promise<boolean> {
 }
 
 async function query(): Promise<Lan> {
-  let iface: Interface | null;
+  let interfaces: Interface[];
   try {
-    iface = pickInterface(await sysInterfaces());
+    interfaces = await sysInterfaces();
   } catch (error) {
     log('warn', 'lan_query_failed', { error: errorText(error) });
-    return none('Netzwerkstatus nicht abrufbar.');
+    return none(null, 'Netzwerkstatus nicht abrufbar.');
   }
-  if (!iface) return none();
+  const iface = pickInterface(interfaces);
   let routes = '';
   try { routes = await readFile('/proc/net/route', 'utf8'); } catch { /* ohne Routentabelle unbekannt */ }
+  const route = defaultRouteInterface(routes);
+  const uplink = uplinkKind(route, iface?.name ?? null, interfaces);
+  if (!iface) return none(uplink);
   const routed = routedInterfaces(routes).has(iface.name);
   // NetworkManager liefert nur Zusatzinformationen; die Schnittstelle kann auch
   // von ifupdown verwaltet werden ("unmanaged").
@@ -156,7 +174,8 @@ async function query(): Promise<Lan> {
     state,
     address,
     internet: internetOk,
-    primary: defaultRouteInterface(routes) === iface.name,
+    primary: route === iface.name,
+    uplink,
     error: null,
   };
 }
