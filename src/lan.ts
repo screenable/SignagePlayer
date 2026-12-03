@@ -8,7 +8,8 @@ const exec = promisify(execFile);
 const CACHE_MS = 15_000;
 const TIMEOUT_MS = 5000;
 // Ziele für den Internettest; einer muss über die LAN-Schnittstelle antworten.
-const PING_HOSTS = ['1.1.1.1', '8.8.8.8', '2606:4700:4700::1111'];
+// Feste IP-Adressen, damit der Test nicht vom (evtl. über LTE laufenden) DNS abhängt.
+const CHECK_URLS = ['http://1.1.1.1/', 'http://8.8.8.8/', 'http://[2606:4700:4700::1111]/'];
 
 export type Lan = {
   // Mindestens eine kabelgebundene Ethernet-Schnittstelle vorhanden.
@@ -23,10 +24,25 @@ export type Lan = {
   internet: boolean | null;
   // Standardroute läuft über LAN (sonst z. B. über LTE).
   primary: boolean;
+  // Worüber das Gerät gerade ins Internet geht (IPv4-Standardroute).
+  uplink: Uplink;
   error: string | null;
 };
 
-const none = (error: string | null = null): Lan => ({ present: false, device: null, cable: false, state: null, address: null, internet: null, primary: false, error });
+export type Uplink = 'lan' | 'lte' | 'wlan' | 'other' | null;
+
+const none = (uplink: Uplink = null, error: string | null = null): Lan => ({ present: false, device: null, cable: false, state: null, address: null, internet: null, primary: false, uplink, error });
+
+// Art der Schnittstelle, über die die Standardroute läuft. Mobilfunkmodems
+// erscheinen als wwan* bzw. ohne Ethernet-Header (raw-ip, PPP).
+export function uplinkKind(name: string | null, lanDevice: string | null, interfaces: Interface[]): Uplink {
+  if (!name) return null;
+  if (name === lanDevice) return 'lan';
+  const iface = interfaces.find(i => i.name === name);
+  if (iface?.wireless || /^wl/.test(name)) return 'wlan';
+  if (/^(ww|ppp)/.test(name) || (iface && iface.type !== 1)) return 'lte';
+  return 'other';
+}
 
 type Device = { device: string; type: string; state: string };
 export type Interface = { name: string; physical: boolean; type: number; wireless: boolean; carrier: boolean };
@@ -94,38 +110,46 @@ async function nmcli(args: string[]): Promise<string> {
   return stdout;
 }
 
-async function ping(device: string, host: string): Promise<void> {
-  await exec('ping', ['-n', '-q', '-c', '1', '-W', '2', '-I', device, host], { timeout: TIMEOUT_MS });
+// Eine HTTP-Anfrage per curl, an die Schnittstelle gebunden (SO_BINDTODEVICE).
+// Anders als ping braucht das keine ICMP-Rechte, die dem abgeschotteten
+// API-Dienst fehlen. Jede HTTP-Antwort, auch eine Umleitung, zählt als Internet.
+async function reach(device: string, url: string): Promise<void> {
+  await exec('curl', ['-sS', '-g', '-o', '/dev/null', '--connect-timeout', '3', '--max-time', '4', '--interface', device, url], { timeout: TIMEOUT_MS });
 }
 
-let pingWarned = false;
+let checkWarned = false;
 
 async function internet(device: string): Promise<boolean> {
   try {
-    await Promise.any(PING_HOSTS.map(host => ping(device, host)));
+    await Promise.any(CHECK_URLS.map(url => reach(device, url)));
     return true;
   } catch (error) {
-    const errors = error instanceof AggregateError ? error.errors : [error];
-    const denied = errors.find(e => /not permitted|permission denied/i.test(String((e as { stderr?: string }).stderr || '')));
-    if (denied && !pingWarned) {
-      pingWarned = true;
-      log('warn', 'lan_ping_denied', { error: String((denied as { stderr?: string }).stderr).trim() });
+    const errors = (error instanceof AggregateError ? error.errors : [error]) as (NodeJS.ErrnoException & { stderr?: string })[];
+    // Nur Fehler protokollieren, die auf ein Problem des Tests selbst hindeuten,
+    // nicht ein fehlendes Internet (Timeout, Verbindung abgelehnt).
+    const broken = errors.find(e => e.code === 'ENOENT' || /bind|permission|not permitted/i.test(e.stderr || ''));
+    if (broken && !checkWarned) {
+      checkWarned = true;
+      log('warn', 'lan_check_failed', { error: broken.code === 'ENOENT' ? 'curl ist nicht installiert.' : (broken.stderr || '').trim() });
     }
     return false;
   }
 }
 
 async function query(): Promise<Lan> {
-  let iface: Interface | null;
+  let interfaces: Interface[];
   try {
-    iface = pickInterface(await sysInterfaces());
+    interfaces = await sysInterfaces();
   } catch (error) {
     log('warn', 'lan_query_failed', { error: errorText(error) });
-    return none('Netzwerkstatus nicht abrufbar.');
+    return none(null, 'Netzwerkstatus nicht abrufbar.');
   }
-  if (!iface) return none();
+  const iface = pickInterface(interfaces);
   let routes = '';
   try { routes = await readFile('/proc/net/route', 'utf8'); } catch { /* ohne Routentabelle unbekannt */ }
+  const route = defaultRouteInterface(routes);
+  const uplink = uplinkKind(route, iface?.name ?? null, interfaces);
+  if (!iface) return none(uplink);
   const routed = routedInterfaces(routes).has(iface.name);
   // NetworkManager liefert nur Zusatzinformationen; die Schnittstelle kann auch
   // von ifupdown verwaltet werden ("unmanaged").
@@ -150,7 +174,8 @@ async function query(): Promise<Lan> {
     state,
     address,
     internet: internetOk,
-    primary: defaultRouteInterface(routes) === iface.name,
+    primary: route === iface.name,
+    uplink,
     error: null,
   };
 }

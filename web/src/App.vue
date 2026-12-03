@@ -9,7 +9,7 @@ type AppList = { source: string; apps: App[]; fetchedAt: string | null; error: s
 type Display = { id: string; primary: boolean; geometry: string | null; rotation?: Orientation; modes?: string[] };
 type Player = { state: string; browserPid: number | null; outputId: string | null; orientation?: Orientation | null; displays?: Display[]; network?: string; audioOutput?: string | null; lastError: string | null; updatedAt?: string };
 type Lte = { present: boolean; state: string | null; operator: string | null; technology: string | null; quality: number | null; bars: number; error: string | null };
-type Lan = { present: boolean; device: string | null; cable: boolean; state: string | null; address: string | null; internet: boolean | null; primary: boolean; error: string | null };
+type Lan = { present: boolean; device: string | null; cable: boolean; state: string | null; address: string | null; internet: boolean | null; primary: boolean; uplink?: 'lan' | 'lte' | 'wlan' | 'other' | null; error: string | null };
 type Status = { version: string; tls: { validTo: string; daysLeft: number; expiresSoon: boolean } | null; player: Player; lte?: Lte; lan?: Lan };
 type Release = { version: string; name: string | null; publishedAt: string | null; notes: string | null; url: string | null };
 type Update = { state: string; busy: boolean; currentVersion: string; latest: Release | null; checkedAt: string | null; finishedAt: string | null; error: string | null; log: string[] };
@@ -108,9 +108,14 @@ const lanLabel = computed(() => {
   if (!value.cable) return 'Kein Kabel';
   if (value.state === 'connecting') return 'Kabel steckt, bezieht Adresse';
   if (value.state === 'no-address' && !value.internet) return 'Kabel steckt, keine Adresse';
-  const parts = [value.internet ? 'Internet verfügbar' : 'Kein Internet', value.address];
-  if (value.internet) parts.push(value.primary ? 'wird genutzt' : 'Reserve');
-  return parts.filter(Boolean).join(' · ');
+  return [value.internet ? 'Internet verfügbar' : 'Kein Internet', value.address].filter(Boolean).join(' · ');
+});
+// Worüber das Gerät gerade ins Internet geht (Standardroute); LAN hat Vorrang vor LTE.
+const uplinkLabels: Record<string, string> = { lan: 'LAN', lte: 'LTE', wlan: 'WLAN', other: 'Andere Verbindung' };
+const uplinkLabel = computed(() => {
+  const value = lan.value;
+  if (!value) return '–';
+  return value.uplink ? uplinkLabels[value.uplink] : 'Keine Verbindung';
 });
 
 // Suche über Name, Beschreibung und Adresse; alle Suchbegriffe müssen vorkommen.
@@ -390,6 +395,7 @@ onUnmounted(() => {
                 <span>{{ lanLabel }}</span>
               </dd>
             </div>
+            <div><dt>Internet über</dt><dd>{{ uplinkLabel }}</dd></div>
             <div><dt>Inhalteserver</dt><dd>{{ networkLabels[status?.player.network || ''] || '–' }}</dd></div>
             <div><dt>Tonausgabe</dt><dd>{{ status?.player.audioOutput || 'Kein HDMI-Ton' }}</dd></div>
             <div class="volume-row">
